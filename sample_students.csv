@@ -1,0 +1,6 @@
+name,email,roll_no,class_name,department,year,phone,mac_address,bluetooth_id,rfid_tag
+John Doe,john.doe@example.com,CS2025-001,CS-201,Computer Science,2025,+1234567890,60:ff:9e:3c:dd:28,AA:BB:CC:11:22:33,12345678
+Jane Smith,jane.smith@example.com,CS2025-002,CS-201,Computer Science,2025,+1234567891,60:ff:9e:3c:dd:29,AA:BB:CC:11:22:34,12345679
+Mike Johnson,mike.johnson@example.com,CS2025-003,CS-202,Computer Science,2025,+1234567892,60:ff:9e:3c:dd:30,AA:BB:CC:11:22:35,12345680
+Sarah Wilson,sarah.wilson@example.com,EE2025-001,EE-101,Electrical Engineering,2025,+1234567893,60:ff:9e:3c:dd:31,AA:BB:CC:11:22:36,12345681
+David Brown,david.brown@example.com,EE2025-002,EE-101,Electrical Engineering,2025,+1234567894,60:ff:9e:3c:dd:32,AA:BB:CC:11:22:37,12345682

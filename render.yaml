@@ -1,0 +1,30 @@
+{
+  "services": [
+    {
+      "type": "web",
+      "name": "smart-attendance-backend",
+      "env": "python",
+      "region": "oregon",
+      "buildCommand": "pip install -r requirements.txt",
+      "startCommand": "cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+      "envVars": [
+        {
+          "key": "ADMIN_EMAIL",
+          "value": "pruthvirajpedgaonkar039@gmail.com"
+        },
+        {
+          "key": "ADMIN_PASSWORD",
+          "value": "Pruthviraj@123"
+        },
+        {
+          "key": "BACKEND_HOST",
+          "value": "0.0.0.0"
+        },
+        {
+          "key": "PYTHONPATH",
+          "value": "/opt/render/project/src/backend"
+        }
+      ]
+    }
+  ]
+}

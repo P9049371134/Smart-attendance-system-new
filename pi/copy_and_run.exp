@@ -1,0 +1,15 @@
+#!/usr/bin/expect -f
+
+set timeout 30
+
+# First copy the file
+spawn scp /Users/pruthviraj/smart-attendance/pi/step1_basic_scanner.py pruthviraj@100.73.20.56:/home/pruthviraj/test_scanner.py
+expect "password:"
+send "Password\r"
+expect eof
+
+# Then run it
+spawn ssh pruthviraj@100.73.20.56 "sudo python3 /home/pruthviraj/test_scanner.py"
+expect "password:"
+send "Password\r"
+interact

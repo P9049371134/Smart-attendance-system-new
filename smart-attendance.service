@@ -1,0 +1,30 @@
+[Unit]
+Description=Smart Attendance System - Auto Scanner
+Documentation=Smart Attendance Pi Scanner with Auto-Restart
+After=network-online.target
+Wants=network-online.target
+Requires=network.target
+
+[Service]
+Type=forking
+User=root
+Group=root
+WorkingDirectory=/home/pi/smart-attendance
+ExecStart=/home/pi/smart-attendance/pi_auto_startup.sh
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=process
+Restart=always
+RestartSec=30
+StandardOutput=append:/home/pi/smart-attendance/service.log
+StandardError=append:/home/pi/smart-attendance/service.log
+
+# Environment
+Environment=PYTHONPATH=/home/pi/smart-attendance
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Security (run as root for device scanning)
+PrivateNetwork=false
+ProtectSystem=false
+
+[Install]
+WantedBy=multi-user.target

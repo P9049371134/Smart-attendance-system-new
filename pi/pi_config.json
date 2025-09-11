@@ -1,0 +1,47 @@
+{
+  "backend": {
+    "url": "http://100.104.166.12:8000",
+    "fallback_url": "http://192.168.1.100:8000",
+    "api_key": "pi_scanner_001",
+    "timeout": 10
+  },
+  "device": {
+    "id": "raspberrypi_classroom_1",
+    "classroom_id": "CS101",
+    "location": "Computer Science Lab 1"
+  },
+  "scanning": {
+    "interval_seconds": 30,
+    "wifi_interface": "wlan0",
+    "bluetooth_interface": "hci0",
+    "enable_wifi": true,
+    "enable_bluetooth": true,
+    "enable_network_scan": true
+  },
+  "target_devices": {
+    "60:ff:9e:3c:dd:28": {
+      "name": "Himanshu's Laptop",
+      "student_email": "dandekarhimanshu2006@gmail.com",
+      "type": "laptop",
+      "priority": 1
+    },
+    "60:ff:9e:3c:dd:29": {
+      "name": "Himanshu's Laptop Bluetooth",
+      "student_email": "dandekarhimanshu2006@gmail.com",
+      "type": "bluetooth",
+      "priority": 1
+    }
+  },
+  "logging": {
+    "level": "INFO",
+    "file": "/tmp/pi_scanner.log",
+    "max_size_mb": 10,
+    "backup_count": 5
+  },
+  "performance": {
+    "parallel_scanning": true,
+    "scan_timeout": 30,
+    "retry_count": 3,
+    "retry_delay": 5
+  }
+}

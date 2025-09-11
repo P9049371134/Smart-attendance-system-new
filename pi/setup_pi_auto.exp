@@ -1,0 +1,36 @@
+#!/usr/bin/expect -f
+
+set timeout 30
+set pi_ip "100.73.20.56"
+set pi_user "pruthviraj"
+set pi_pass "Password"
+
+# Copy the scanner file
+spawn scp /Users/pruthviraj/smart-attendance/pi/pi_realtime_scanner_configured.py $pi_user@$pi_ip:/home/pruthviraj/pi_realtime_scanner.py
+expect "password:"
+send "$pi_pass\r"
+expect eof
+
+# SSH to Pi and setup
+spawn ssh $pi_user@$pi_ip
+expect "password:"
+send "$pi_pass\r"
+expect "$ "
+
+# Make the file executable
+send "chmod +x /home/pruthviraj/pi_realtime_scanner.py\r"
+expect "$ "
+
+# Install dependencies
+send "sudo apt update && sudo apt install -y wireless-tools bluez bluez-tools python3-pip\r"
+expect "password for pruthviraj:"
+send "$pi_pass\r"
+expect "$ "
+
+# Install Python packages
+send "pip3 install requests\r"
+expect "$ "
+
+# Start the scanner
+send "sudo python3 /home/pruthviraj/pi_realtime_scanner.py\r"
+expect eof

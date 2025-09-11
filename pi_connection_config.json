@@ -1,0 +1,15 @@
+{
+  "backend_url": "http://100.104.166.12:8000",
+  "device_id": "PI_HIMANSHU_MAIN",
+  "classroom_id": "ROOM_A_101",
+  "api_key": "himanshu-pi-2024",
+  "pi_ip": "100.73.20.56",
+  "scan_interval": 30,
+  "wifi_interface": "wlan0",
+  "setup_instructions": [
+    "1. Install Tailscale on Pi: curl -fsSL https://tailscale.com/install.sh | sh",
+    "2. Connect Pi to Tailscale: sudo tailscale up",
+    "3. Copy scanner files to Pi using the transfer script",
+    "4. Run scanner with: sudo python3 pi_client_rfid.py"
+  ]
+}

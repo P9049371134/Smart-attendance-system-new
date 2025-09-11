@@ -1,0 +1,8 @@
+#!/usr/bin/expect -f
+
+set timeout 30
+spawn ssh pruthviraj@100.73.20.56 "sudo python3 /home/pruthviraj/step1_scanner.py"
+expect "password:"
+send "Password\r"
+expect eof
+puts "Scanner execution completed"

@@ -1,0 +1,31 @@
+#!/usr/bin/expect -f
+
+# Pi Setup Script with Password Automation
+set timeout 60
+set password "Password"
+
+# Transfer files to Pi
+spawn scp smart_pi_scanner.py complete_pi_setup.sh pi_test_scanner.py pi_config.json pruthviraj@100.73.20.56:/home/pruthviraj/
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
+
+# SSH to Pi and run setup
+spawn ssh pruthviraj@100.73.20.56 "mkdir -p /home/pruthviraj/smart-attendance && mv *.py *.sh *.json /home/pruthviraj/smart-attendance/ && cd /home/pruthviraj/smart-attendance && chmod +x *.sh && sudo ./complete_pi_setup.sh"
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    "sudo password" {
+        send "$password\r"
+        exp_continue
+    }
+    eof
+}
+
+puts "Setup complete!"
