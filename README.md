@@ -18,6 +18,25 @@ To deploy your website for FREE 24/7 access:
 
 3. **Follow the interactive guide**
 
+## 🍓 New: Verified Raspberry Pi Connection
+
+**Connect your Raspberry Pi with verification to ensure real connections!**
+- Admin-only verified Pi connection with real-time validation
+- Automatic network verification (ping, SSH port check)
+- Real-time connection status monitoring
+- Tailscale IP support (100.73.20.56)
+- No fake or duplicate devices - only verified connections
+
+To use the verified Pi connection feature:
+1. Log in to the admin dashboard
+2. Go to the "IoT Devices" tab
+3. Register a new device or select an existing one
+4. Enter your Pi's IP address and click "Connect Pi"
+5. The system will verify the connection is real and working
+6. Check the "Live Pi Scanner Output" in the Attendance tab to see real-time scanning
+
+See [PI_CONNECTION_VERIFICATION_GUIDE.md](file:///Users/pruthviraj/smart-attendance/PI_CONNECTION_VERIFICATION_GUIDE.md) for details.
+
 ## 📚 Documentation
 
 - **YOUR_LAUNCH_INSTRUCTIONS.md** - Your main launch guide
@@ -29,10 +48,12 @@ To deploy your website for FREE 24/7 access:
 - **RENDER_DEPLOYMENT_STEP_BY_STEP.md** - Render.com deployment
 - **SIMPLE_RENDER_DEPLOYMENT_GUIDE.md** - Simplified deployment
 - **AUTOMATION_GUIDE.md** - Raspberry Pi automation
+- **PI_CONNECTION_FEATURE.md** - Pi connection feature guide
+- **PI_CONNECTION_VERIFICATION_GUIDE.md** - Verified connection guide
 
 ## 🎯 Features
 
-- 🍓 Raspberry Pi real-time device scanning
+- 🍓 Raspberry Pi real-time device scanning with verification
 - 📧 OTP-based authentication
 - 👥 Comprehensive admin management
 - 🤖 AI-powered analytics

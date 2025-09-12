@@ -15,6 +15,7 @@ import {
   ArcElement,
 } from 'chart.js'
 import { Line, Doughnut, Bar } from 'react-chartjs-2'
+import PiConnectionManager from '../components/PiConnectionManager'
 
 ChartJS.register(
   CategoryScale,
@@ -539,6 +540,7 @@ export default function ComprehensiveAdminDashboard({ me }) {
               { id: 'schedules', name: '🗓️ Class Schedules & Timetable', icon: '🗓️' },
               { id: 'ai_analytics', name: '🤖 AI Student Analytics', icon: '🤖' },
               { id: 'devices', name: '🍓 IoT Device Registry', icon: '🍓' },
+              { id: 'pi-connection', name: '🍓 Pi Connection Features', icon: '🍓' }, // Add this line
               { id: 'rules', name: '⚙️ Attendance Rules', icon: '⚙️' },
               { id: 'reports', name: '📈 Reports & Analytics', icon: '📈' },
               { id: 'security', name: '🔐 Security & Audit', icon: '🔐' }
@@ -1480,6 +1482,18 @@ export default function ComprehensiveAdminDashboard({ me }) {
                       <span>• 15-day attendance streak</span>
                       <span>• Only 2 late arrivals</span>
                       <span>• Strong Monday-Friday pattern</span>
+import React from 'react'
+
+function App() {
+  return (
+    <div>
+      <div>
+        <div>
+          <div>
+            <div>
+              <div>
+                <div>
+                  <div>
                     </div>
                   </div>
                 </div>
@@ -1487,6 +1501,10 @@ export default function ComprehensiveAdminDashboard({ me }) {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
 
         {activeTab === 'devices' && (
           <div className="space-y-8">
@@ -1855,15 +1873,47 @@ export default function ComprehensiveAdminDashboard({ me }) {
                     >
                       ➕ Enroll Students
                     </button>
-                    <button className="flex-1 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700">
-                      🗑️ Delete
-                    </button>
-                  </div>
+import { useState } from 'react'
+
+export default function App() {
+  const [items, setItems] = useState(['Item 1', 'Item 2', 'Item 3'])
+
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
+      <div className="w-full max-w-md p-4 bg-white rounded shadow">
+        <h1 className="text-2xl font-bold mb-4">Items</h1>
+        <div className="mb-4">
+          <input
+            type="text"
+            className="w-full p-2 border rounded"
+            placeholder="Add a new item"
+          />
+          <button className="mt-2 w-full bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">
+            Add Item
+          </button>
+        </div>
+        {items.length > 0 && (
+          <div className="space-y-2">
+            {items.map((item, index) => (
+              <div key={index} className="flex items-center justify-between bg-gray-200 p-2 rounded">
+                <span>{item}</span>
+                <div className="flex space-x-2">
+                  <button className="flex-1 bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">
+                    ✏️ Edit
+                  </button>
+                  <button className="flex-1 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700">
+                    🗑️ Delete
+                  </button>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
 
         {activeTab === 'rules' && (
           <div className="space-y-8">

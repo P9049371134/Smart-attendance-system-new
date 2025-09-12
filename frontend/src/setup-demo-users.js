@@ -3,7 +3,7 @@ import { auth } from './firebaseConfig.js';
 import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 
 const demoUsers = [
-  { email: 'pruthvirajpedgaonkar039@gmail.com', password: 'admin123', role: 'Main Admin' },
+  { email: 'pruthvirajpedgaonkar039@gmail.com', password: 'Pruthviraj@123', role: 'Main Admin' },
   { email: 'admin@test.com', password: 'password123', role: 'Demo Admin' },
   { email: 'teacher@test.com', password: 'password123', role: 'Teacher' },
   { email: 'student@test.com', password: 'password123', role: 'Student' }

@@ -1,8 +1,10 @@
 import axios from 'axios'
 
-// Change baseURL if your backend runs elsewhere
+// Use environment variable for baseURL, with fallback to localhost for development
+const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
 export const api = axios.create({
-  baseURL: 'http://127.0.0.1:8000',
+  baseURL: baseURL,
 })
 
 export function setAuth(token) {

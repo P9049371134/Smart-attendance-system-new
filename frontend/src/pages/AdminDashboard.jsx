@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { auth } from '../firebaseConfig'
 import { signOut } from 'firebase/auth'
-import { api } from '../api'
+import { api, setAuth } from '../api'
 import AIAnalyticsDashboard from '../components/AIAnalyticsDashboard'
+import PiConnectionManager from '../components/PiConnectionManager'
 
 export default function AdminDashboard({ me }) {
   const [activeTab, setActiveTab] = useState('overview')
@@ -42,7 +43,17 @@ export default function AdminDashboard({ me }) {
   })
 
   useEffect(() => {
+    // Set up auth token for API requests
+    const unsubscribe = auth.onAuthStateChanged(async (user) => {
+      if (user) {
+        const token = await user.getIdToken();
+        setAuth(token);
+      }
+    });
+    
     loadData()
+    
+    return () => unsubscribe();
   }, [])
 
   const loadData = async () => {
@@ -200,6 +211,9 @@ export default function AdminDashboard({ me }) {
     )
   }
 
+  // Add debug logging to see which tabs are being rendered
+  console.log('AdminDashboard: Rendering tabs');
+  
   return (
     <div className="min-h-screen bg-gray-100">
       <header className="bg-white shadow p-4">
@@ -235,6 +249,7 @@ export default function AdminDashboard({ me }) {
                 { id: 'users', name: 'Manage Users' },
                 { id: 'student-management', name: 'Student Management' },
                 { id: 'devices', name: 'IoT Devices' },
+                { id: 'pi-connection', name: 'Raspberry Pi Connection Features' },
                 { id: 'student-devices', name: 'Student Devices' },
                 { id: 'ai-analytics', name: 'AI Analytics' },
                 { id: 'attendance', name: 'Attendance Logs' }
@@ -253,7 +268,12 @@ export default function AdminDashboard({ me }) {
               ))}
             </nav>
           </div>
-
+          
+          {/* Add debug info to see which tab is active */}
+          <div className="p-2 bg-yellow-100 text-yellow-800 text-sm">
+            Debug: Active tab is "{activeTab}"
+          </div>
+          
           <div className="p-6">
             {activeTab === 'overview' && <OverviewTab stats={stats} />}
             {activeTab === 'users' && (
@@ -283,6 +303,9 @@ export default function AdminDashboard({ me }) {
                 onCreateDevice={handleCreateDevice}
                 onRotateApiKey={handleRotateApiKey}
               />
+            )}
+            {activeTab === 'pi-connection' && (
+              <PiConnectionManager devices={devices} />
             )}
             {activeTab === 'student-devices' && (
               <StudentDevicesTab 
@@ -446,6 +469,29 @@ function UsersTab({ users, newUser, setNewUser, onCreateUser, onDeleteUser }) {
 }
 
 function DevicesTab({ devices, newDevice, setNewDevice, onCreateDevice, onRotateApiKey }) {
+  const [newlyCreatedDeviceId, setNewlyCreatedDeviceId] = useState(null);
+  const [piIpForNewDevice, setPiIpForNewDevice] = useState('100.73.20.56');
+  
+  // Enhanced onCreateDevice function to capture newly created device
+  const handleCreateDevice = async (e) => {
+    e.preventDefault();
+    try {
+      const response = await api.post('/devices', newDevice);
+      setNewlyCreatedDeviceId(response.data.device_id);
+      setNewDevice({
+        device_name: '',
+        classroom_id: '',
+        classroom_name: '',
+        location: '',
+        description: ''
+      });
+      onCreateDevice(e); // Call original function to refresh data
+      alert('Device created successfully!');
+    } catch (error) {
+      alert(`Error: ${error.response?.data?.detail || error.message}`);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -455,7 +501,7 @@ function DevicesTab({ devices, newDevice, setNewDevice, onCreateDevice, onRotate
       {/* Add New Device Form */}
       <div className="bg-gray-50 p-4 rounded-lg">
         <h4 className="font-medium mb-4">Register New IoT Device</h4>
-        <form onSubmit={onCreateDevice} className="space-y-4">
+        <form onSubmit={handleCreateDevice} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <input
               type="text"
@@ -497,67 +543,99 @@ function DevicesTab({ devices, newDevice, setNewDevice, onCreateDevice, onRotate
             className="w-full border p-2 rounded"
             rows="2"
           />
-          <button
-            type="submit"
-            className="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600"
-          >
-            Register Device
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              className="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600"
+            >
+              Register Device
+            </button>
+            
+            {/* NEW: Connect Pi Button for newly created device */}
+            {newlyCreatedDeviceId && (
+              <div className="flex flex-wrap gap-2 items-end">
+                <input
+                  type="text"
+                  value={piIpForNewDevice}
+                  onChange={(e) => setPiIpForNewDevice(e.target.value)}
+                  placeholder="Pi IP Address"
+                  className="border p-2 rounded"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    // This will now be handled in the separate Pi Connection tab
+                    alert('Please go to the "Raspberry Pi Connection Features" tab to connect your Pi to this device.');
+                    setNewlyCreatedDeviceId(null);
+                  }}
+                  className="flex items-center px-4 py-2 rounded text-white font-medium bg-purple-600 hover:bg-purple-700"
+                >
+                  <span className="mr-2">ℹ️</span>
+                  Connect Pi in Separate Tab
+                </button>
+              </div>
+            )}
+          </div>
         </form>
       </div>
 
-      {/* Devices List */}
-      <div className="overflow-x-auto">
-        <table className="min-w-full bg-white border border-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Device</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Classroom</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Seen</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {devices.map((device) => (
-              <tr key={device.id}>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div>
-                    <div className="text-sm font-medium text-gray-900">{device.device_name}</div>
-                    <div className="text-sm text-gray-500">ID: {device.device_id}</div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div>
-                    <div className="text-sm font-medium text-gray-900">{device.classroom_name}</div>
-                    <div className="text-sm text-gray-500">{device.location}</div>
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                    device.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                  }`}>
-                    {device.status}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {device.last_seen ? new Date(device.last_seen).toLocaleString() : 'Never'}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                  <button
-                    onClick={() => onRotateApiKey(device.device_id)}
-                    className="text-blue-600 hover:text-blue-900"
-                  >
-                    Rotate Key
-                  </button>
-                </td>
+      {/* Devices Table */}
+      <div className="bg-white shadow rounded-lg">
+        <div className="px-6 py-4 border-b border-gray-200">
+          <h4 className="font-medium">Registered Devices</h4>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Device</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Seen</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="bg-white divide-y divide-gray-200">
+              {devices.map((device) => (
+                <tr key={device.id}>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div>
+                      <div className="text-sm font-medium text-gray-900">{device.device_name}</div>
+                      <div className="text-sm text-gray-500">ID: {device.device_id}</div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div>
+                      <div className="text-sm font-medium text-gray-900">{device.classroom_name}</div>
+                      <div className="text-sm text-gray-500">{device.location}</div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                      device.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                    }`}>
+                      {device.status}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {device.last_seen ? new Date(device.last_seen).toLocaleString() : 'Never'}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                    <button
+                      onClick={() => onRotateApiKey(device.device_id)}
+                      className="text-blue-600 hover:text-blue-900"
+                    >
+                      Rotate Key
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-  )
+  );
 }
 
 function StudentDevicesTab({ studentDevices, users, newStudentDevice, setNewStudentDevice, onCreateStudentDevice }) {

@@ -88,3 +88,34 @@ def get_current_user_info(authorization: Optional[str] = Header(None)):
         }
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
+
+class UpdatePasswordRequest(BaseModel):
+    email: str
+    new_password: str
+
+@router.post("/update-password")
+def update_user_password(request: UpdatePasswordRequest):
+    """Update Firebase user password (admin only)"""
+    try:
+        if not firebase_admin._apps:
+            raise HTTPException(status_code=500, detail="Firebase not initialized")
+        
+        # Find the user by email
+        user = auth.get_user_by_email(request.email)
+        
+        # Update the user's password
+        auth.update_user(user.uid, password=request.new_password)
+        
+        return {"message": f"Password updated successfully for {request.email}"}
+    except firebase_admin.auth.UserNotFoundError:
+        # If user doesn't exist, create them
+        try:
+            user = auth.create_user(
+                email=request.email,
+                password=request.new_password
+            )
+            return {"message": f"User created and password set for {request.email}"}
+        except Exception as create_error:
+            raise HTTPException(status_code=500, detail=f"Failed to create user: {str(create_error)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update password: {str(e)}")

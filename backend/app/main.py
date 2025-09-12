@@ -14,6 +14,7 @@ from app.attendance_rules import router as attendance_rules_router
 from app.class_schedule import router as class_schedule_router
 from app.comprehensive_admin import router as comprehensive_admin_router
 from app.enhanced_api import router as enhanced_api_router
+from app.pi_connection import router as pi_connection_router
 from datetime import datetime
 
 app = FastAPI(title="Smart Attendance System", version="2.0.0", description="Complete IoT-based Hybrid Attendance System with AI Analytics")
@@ -40,6 +41,7 @@ app.include_router(attendance_rules_router, prefix="/api", tags=["attendance-rul
 app.include_router(class_schedule_router, prefix="/api", tags=["class-schedule"])
 app.include_router(comprehensive_admin_router, prefix="/api", tags=["comprehensive-admin"])
 app.include_router(enhanced_api_router, prefix="/api", tags=["enhanced-features"])
+app.include_router(pi_connection_router, prefix="/api", tags=["pi-connection"])
 app.include_router(admin_router, prefix="/api", tags=["admin-features"])
 
 # Temporary demo endpoint for testing live detections
