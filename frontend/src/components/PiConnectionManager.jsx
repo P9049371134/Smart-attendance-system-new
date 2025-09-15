@@ -4,6 +4,31 @@ import { auth } from '../firebaseConfig';
 
 const PiConnectionManager = ({ devices }) => {
   console.log('PiConnectionManager: Component loaded with devices:', devices);
+  console.log('Devices length:', devices ? devices.length : 'undefined');
+  console.log('Devices type:', typeof devices);
+  console.log('Is devices an array?', Array.isArray(devices));
+  
+  // Check if devices prop is valid
+  const isValidDevices = Array.isArray(devices) && devices.length > 0;
+  console.log('isValidDevices:', isValidDevices);
+  
+  // Add a fallback for empty devices
+  const devicesToUse = isValidDevices ? devices : [
+    {
+      device_id: 'demo_1',
+      device_name: 'Demo Device 1',
+      classroom_id: 'ROOM_A_101',
+      classroom_name: 'Demo Classroom'
+    },
+    {
+      device_id: 'demo_2', 
+      device_name: 'Demo Device 2',
+      classroom_id: 'ROOM_B_202',
+      classroom_name: 'Demo Classroom 2'
+    }
+  ];
+  const showDemoDevices = !isValidDevices;
+  console.log('Using devices:', devicesToUse, 'Show demo:', showDemoDevices);
   
   const [selectedDevice, setSelectedDevice] = useState('');
   const [piIp, setPiIp] = useState('100.73.20.56'); // Default Tailscale IP
@@ -16,10 +41,17 @@ const PiConnectionManager = ({ devices }) => {
   // Set auth token for API requests
   useEffect(() => {
     const setAuthToken = async () => {
-      const user = auth.currentUser;
-      if (user) {
-        const token = await user.getIdToken();
-        api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+      try {
+        const user = auth.currentUser;
+        if (user) {
+          const token = await user.getIdToken();
+          api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+          console.log('Auth token set for PiConnectionManager');
+        } else {
+          console.log('No current user for PiConnectionManager');
+        }
+      } catch (error) {
+        console.error('Error setting auth token:', error);
       }
     };
     setAuthToken();
@@ -27,6 +59,7 @@ const PiConnectionManager = ({ devices }) => {
 
   // Load connection status when component mounts or selected device changes
   useEffect(() => {
+    console.log('PiConnectionManager: useEffect triggered, selectedDevice:', selectedDevice);
     if (selectedDevice) {
       checkStatus();
     }
@@ -180,9 +213,19 @@ const PiConnectionManager = ({ devices }) => {
         <div className="text-2xl mr-3">🍓</div>
         <h3 className="text-xl font-bold text-purple-800">Raspberry Pi Connection Features</h3>
       </div>
+      
+      {showDemoDevices && (
+        <div className="bg-yellow-100 text-yellow-800 p-4 rounded mb-4">
+          <h4 className="font-bold mb-2">⚠️ Demo Mode</h4>
+          <p className="mb-2">Devices data not available, showing demo devices instead.</p>
+          <p className="text-sm">In a real environment, this would show actual registered IoT devices.</p>
+        </div>
+      )}
+      
       <div className="bg-yellow-100 text-yellow-800 p-2 rounded mb-4 text-sm">
         Debug: PiConnectionManager component is loaded and rendered
       </div>
+      
       <p className="text-purple-700 mb-6">
         Connect your Raspberry Pi to any IoT device. The system will verify the connection to ensure your Pi is actually reachable.
       </p>
@@ -205,7 +248,7 @@ const PiConnectionManager = ({ devices }) => {
                 className="w-full border border-gray-300 p-2 rounded focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
               >
                 <option value="">Select a device...</option>
-                {devices.map(device => (
+                {devicesToUse.map(device => (
                   <option key={device.device_id} value={device.device_id}>
                     {device.device_name} ({device.device_id})
                   </option>

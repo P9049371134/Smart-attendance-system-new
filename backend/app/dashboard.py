@@ -53,10 +53,15 @@ def get_dashboard_stats():
         students_present_today = set()
         
         # Get all attendance records for today
-        today_attendance = [
-            r for r in attendance_store 
-            if datetime.fromisoformat(r["timestamp"]).date() == today
-        ]
+        today_attendance = []
+        for r in attendance_store:
+            try:
+                record_date = datetime.fromisoformat(r["timestamp"]).date()
+                if record_date == today:
+                    today_attendance.append(r)
+            except Exception:
+                # Skip records with invalid timestamps
+                continue
         
         # Count unique students who were present today
         for record in today_attendance:
@@ -108,7 +113,11 @@ def get_students_overview():
             total_classes = len(student_records)
             attended_classes = len([r for r in student_records if r["status"] in ["present", "on_time", "late"]])
             # Ensure attendance rate doesn't exceed 100%
-            attendance_rate = min((attended_classes / total_classes * 100) if total_classes > 0 else 0, 100.0)
+            # Additional check to prevent division issues
+            if total_classes > 0:
+                attendance_rate = min((attended_classes / total_classes * 100), 100.0)
+            else:
+                attendance_rate = 0.0
             
             # Get last seen
             last_seen = None
@@ -214,10 +223,15 @@ def get_attendance_trends(days: int = 7):
         
         while current_date <= end_date:
             # Get attendance for this date
-            date_records = [
-                r for r in attendance_store 
-                if datetime.fromisoformat(r["timestamp"]).date() == current_date
-            ]
+            date_records = []
+            for r in attendance_store:
+                try:
+                    record_date = datetime.fromisoformat(r["timestamp"]).date()
+                    if record_date == current_date:
+                        date_records.append(r)
+                except Exception:
+                    # Skip records with invalid timestamps
+                    continue
             
             # Count unique students present on this date
             students_present = set()
@@ -229,7 +243,10 @@ def get_attendance_trends(days: int = 7):
             # For trend analysis, we use the total number of students
             total_count = len([u for u in users_store if u["role"] == "student"])
             # Ensure attendance rate doesn't exceed 100%
-            attendance_rate = min((present_count / total_count * 100) if total_count > 0 else 0, 100.0)
+            if total_count > 0:
+                attendance_rate = min((present_count / total_count * 100), 100.0)
+            else:
+                attendance_rate = 0.0
             
             trends.append(AttendanceTrend(
                 date=current_date.isoformat(),
@@ -260,7 +277,10 @@ def get_attendance_alerts():
                 # Count unique attended classes (on_time, late, present)
                 attended = len([r for r in student_records if r["status"] in ["present", "on_time", "late"]])
                 # Ensure attendance rate doesn't exceed 100%
-                attendance_rate = min((attended / len(student_records)) * 100, 100.0)
+                if len(student_records) > 0:
+                    attendance_rate = min((attended / len(student_records)) * 100, 100.0)
+                else:
+                    attendance_rate = 0.0
                 
                 if attendance_rate < 75:
                     alerts.append({
@@ -488,18 +508,25 @@ def get_time_based_attendance():
         time_based_attendance = []
         for student_data in student_connections.values():
             # Calculate duration in minutes
-            first_time = datetime.fromisoformat(student_data["first_seen"].replace('Z', ''))
-            last_time = datetime.fromisoformat(student_data["last_seen"].replace('Z', ''))
-            duration_minutes = int((last_time - first_time).total_seconds() / 60)
-            
-            time_based_attendance.append(TimeBasedAttendance(
-                student_id=student_data["student_id"],
-                student_name=student_data["student_name"],
-                connected_duration_minutes=duration_minutes,
-                first_seen=student_data["first_seen"],
-                last_seen=student_data["last_seen"],
-                classroom_id=student_data["classroom_id"]
-            ))
+            try:
+                first_time = datetime.fromisoformat(student_data["first_seen"].replace('Z', ''))
+                last_time = datetime.fromisoformat(student_data["last_seen"].replace('Z', ''))
+                duration_minutes = int((last_time - first_time).total_seconds() / 60)
+                
+                # Ensure duration is not negative
+                duration_minutes = max(0, duration_minutes)
+                
+                time_based_attendance.append(TimeBasedAttendance(
+                    student_id=student_data["student_id"],
+                    student_name=student_data["student_name"],
+                    connected_duration_minutes=duration_minutes,
+                    first_seen=student_data["first_seen"],
+                    last_seen=student_data["last_seen"],
+                    classroom_id=student_data["classroom_id"]
+                ))
+            except Exception as e:
+                # Skip records with invalid timestamps
+                continue
         
         # Sort by duration (longest first)
         time_based_attendance.sort(key=lambda x: x.connected_duration_minutes, reverse=True)

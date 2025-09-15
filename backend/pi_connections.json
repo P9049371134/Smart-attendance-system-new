@@ -13,5 +13,35 @@
       "architecture": "armv7l",
       "timestamp": "2025-09-12T12:45:30.326921"
     }
+  },
+  "PI_20250915_9E7DCB1E": {
+    "device_id": "PI_20250915_9E7DCB1E",
+    "pi_ip": "100.73.20.56",
+    "pi_username": "pruthviraj",
+    "tailscale_ip": "100.73.20.56",
+    "connected_at": "2025-09-15T19:10:01.116291",
+    "status": "connected",
+    "verified": true,
+    "pi_info": {
+      "hostname": "raspberrypi",
+      "os": "Raspberry Pi OS",
+      "architecture": "armv7l",
+      "timestamp": "2025-09-15T19:10:01.116201"
+    }
+  },
+  "PI_20250916_CADBE8ED": {
+    "device_id": "PI_20250916_CADBE8ED",
+    "pi_ip": "100.73.20.56",
+    "pi_username": "pruthviraj",
+    "tailscale_ip": "100.73.20.56",
+    "connected_at": "2025-09-15T19:20:42.171920",
+    "status": "connected",
+    "verified": true,
+    "pi_info": {
+      "hostname": "raspberrypi",
+      "os": "Raspberry Pi OS",
+      "architecture": "armv7l",
+      "timestamp": "2025-09-15T19:20:42.171880"
+    }
   }
 }

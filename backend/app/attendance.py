@@ -174,12 +174,25 @@ def process_hybrid_attendance(mac_addresses: List[str], bluetooth_ids: List[str]
     # Create attendance records for detected students with time-based status
     for user_id, email, method, device_id in detected_students:
         # Check if student already has attendance for today
-        today = datetime.fromisoformat(timestamp.replace('Z', '+00:00')).date()
-        existing_today = any(
-            r for r in attendance_store 
-            if r["user_id"] == user_id and 
-            datetime.fromisoformat(r["timestamp"]).date() == today
-        )
+        # Improved duplicate check to handle timezone differences
+        try:
+            detection_time = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+        except:
+            detection_time = datetime.fromisoformat(timestamp)
+        
+        today = detection_time.date()
+        
+        # More robust duplicate checking - check if student already has attendance record for today
+        existing_today = False
+        for r in attendance_store:
+            try:
+                record_date = datetime.fromisoformat(r["timestamp"]).date()
+                if r["user_id"] == user_id and record_date == today:
+                    existing_today = True
+                    break
+            except Exception:
+                # Skip records with invalid timestamps
+                continue
         
         if not existing_today:
             # Determine attendance status based on schedule timing

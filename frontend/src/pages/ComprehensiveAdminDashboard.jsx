@@ -16,7 +16,7 @@ import {
 } from 'chart.js'
 import { Line, Doughnut, Bar } from 'react-chartjs-2'
 import PiConnectionManager from '../components/PiConnectionManager'
-import SimplifiedAIAnalytics from '../components/SimplifiedAIAnalytics'
+import AIAnalyticsDashboard from '../components/AIAnalyticsDashboard'
 
 ChartJS.register(
   CategoryScale,
@@ -75,21 +75,48 @@ export default function ComprehensiveAdminDashboard({ me }) {
   // Schedule management states
   const [schedules, setSchedules] = useState([])
   const [currentClassStatus, setCurrentClassStatus] = useState({})
+  const [timeBasedAttendance, setTimeBasedAttendance] = useState([])
 
   // Load all dashboard data
   const loadAllData = useCallback(async () => {
     try {
       setLoading(true)
-      const [statsRes, studentsRes, teachersRes, classesRes, devicesRes, detectionsRes, rulesRes, schedulesRes, statusRes] = await Promise.all([
+      console.log('Loading dashboard data...');
+      
+      // Ensure auth token is set before making requests
+      const currentUser = auth.currentUser;
+      if (currentUser) {
+        const token = await currentUser.getIdToken();
+        api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+        console.log('Auth token set for dashboard requests');
+      }
+      
+      // Test devices endpoint separately to debug
+      try {
+        const devicesTest = await api.get('/devices');
+        console.log('Devices test result:', devicesTest.data);
+        console.log('Devices test result type:', typeof devicesTest.data);
+        console.log('Is devices test result an array?', Array.isArray(devicesTest.data));
+      } catch (testError) {
+        console.error('Devices test error:', testError);
+        console.log('Response data:', testError.response?.data);
+      }
+      
+      const [statsRes, studentsRes, teachersRes, classesRes, devicesRes, detectionsRes, rulesRes, schedulesRes, statusRes, timeBasedRes] = await Promise.all([
         api.get('/api/dashboard/stats'),
         api.get('/api/dashboard/students'),
         api.get('/users').then(res => ({ data: res.data.filter(u => u.role === 'teacher') })),
         api.get('/api/classes').catch(() => ({ data: [] })),
-        api.get('/devices').catch(() => ({ data: [] })),
+        api.get('/devices').catch(error => {
+          console.error('Error loading devices:', error);
+          console.log('Response data:', error.response?.data);
+          return { data: [] };
+        }),
         api.get('/api/dashboard/live-detections'),
         api.get('/api/attendance-rules').catch(() => ({ data: [] })),
         api.get('/api/class-schedules').catch(() => ({ data: [] })),
-        api.get('/api/class-schedules/classroom/ROOM_A_101').catch(() => ({ data: {} }))
+        api.get('/api/class-schedules/classroom/ROOM_A_101').catch(() => ({ data: {} })),
+        api.get('/api/dashboard/time-based-attendance').catch(() => ({ data: { time_based_attendance: [] } }))
       ])
 
       setDashboardStats(statsRes.data)
@@ -97,10 +124,15 @@ export default function ComprehensiveAdminDashboard({ me }) {
       setTeachers(teachersRes.data)
       setClasses(classesRes.data)
       setDevices(devicesRes.data)
+      console.log('Devices data loaded:', devicesRes.data);
+      console.log('Devices data type:', typeof devicesRes.data);
+      console.log('Is devices data an array?', Array.isArray(devicesRes.data));
+      console.log('Devices data length:', devicesRes.data.length);
       setLiveDetections(detectionsRes.data.live_detections || [])
       setAttendanceRules(rulesRes.data[0] || {})
       setSchedules(schedulesRes.data || [])
       setCurrentClassStatus(statusRes.data || {})
+      setTimeBasedAttendance(timeBasedRes.data.time_based_attendance || [])
       
     } catch (error) {
       console.error('Error loading dashboard data:', error)
@@ -685,6 +717,53 @@ This will allow live attendance detection immediately!`)) {
                 </div>
               </div>
             </div>
+
+            {/* Time-Based Attendance */}
+            <div className="bg-white rounded-lg shadow-sm border p-6 mt-8">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">⏱️ Time-Based Attendance (Last Hour)</h3>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Student</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Connected Duration</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Classroom</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">First Seen</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Last Seen</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {timeBasedAttendance.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="px-6 py-4 text-center text-gray-500">
+                          No time-based attendance data available
+                        </td>
+                      </tr>
+                    ) : (
+                      timeBasedAttendance.map((attendance, index) => (
+                        <tr key={index} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                            {attendance.student_name}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {attendance.connected_duration_minutes} minutes
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {attendance.classroom_id}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {new Date(attendance.first_seen).toLocaleTimeString()}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {new Date(attendance.last_seen).toLocaleTimeString()}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1026,6 +1105,492 @@ This will allow live attendance detection immediately!`)) {
           </div>
         )}
 
+        {activeTab === 'classes' && (
+          <div className="space-y-8">
+            {/* Class Management Overview */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <StatCard 
+                title="Total Classes" 
+                value={classes.length}
+                icon="🏫" 
+                color="blue"
+                subtitle="Current semester"
+              />
+              <StatCard 
+                title="Active Schedules" 
+                value={schedules.filter(s => s.is_active).length}
+                icon="🗓️" 
+                color="green"
+                subtitle="Ongoing classes"
+              />
+              <StatCard 
+                title="Avg. Enrollment" 
+                value={classes.length ? Math.round(classes.reduce((sum, c) => sum + (c.student_count || 0), 0) / classes.length) : 0}
+                icon="👥" 
+                color="purple"
+                subtitle="Students per class"
+              />
+            </div>
+
+            {/* Quick Actions */}
+            <div className="bg-white rounded-lg shadow-sm border p-6">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">⚡ Quick Class Actions</h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <button 
+                  onClick={() => {
+                    const now = new Date();
+                    setNewSchedule({
+                      ...newSchedule,
+                      day_of_week: now.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase(),
+                      start_time: now.toTimeString().slice(0, 5)
+                    });
+                  }}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                >
+                  ➕ Add Schedule
+                </button>
+                <button 
+                  onClick={() => document.getElementById('create-class-modal').classList.remove('hidden')}
+                  className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+                >
+                  ➕ Create Class
+                </button>
+                <button className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700">
+                  🔄 Sync Schedules
+                </button>
+                <button className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
+                  📄 Export Classes
+                </button>
+              </div>
+            </div>
+
+            {/* Add New Class */}
+            <div className="bg-white rounded-lg shadow-sm border p-6">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Add New Class</h3>
+              <form onSubmit={handleCreateClass} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <input
+                  type="text"
+                  placeholder="Class Code * (e.g., CS-101)"
+                  value={newClass.class_code}
+                  onChange={(e) => setNewClass({...newClass, class_code: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="Class Name * (e.g., Data Structures)"
+                  value={newClass.class_name}
+                  onChange={(e) => setNewClass({...newClass, class_name: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                />
+                <select
+                  value={newClass.department}
+                  onChange={(e) => setNewClass({...newClass, department: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                >
+                  <option value="">Select Department</option>
+                  <option value="Computer Science">Computer Science</option>
+                  <option value="Information Technology">Information Technology</option>
+                  <option value="Electronics">Electronics</option>
+                  <option value="Mechanical">Mechanical</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Room Number"
+                  value={newClass.room_number}
+                  onChange={(e) => setNewClass({...newClass, room_number: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <input
+                  type="number"
+                  placeholder="Capacity"
+                  value={newClass.capacity}
+                  onChange={(e) => setNewClass({...newClass, capacity: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <select
+                  value={newClass.semester}
+                  onChange={(e) => setNewClass({...newClass, semester: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                >
+                  <option value="Fall">Fall</option>
+                  <option value="Spring">Spring</option>
+                  <option value="Summer">Summer</option>
+                </select>
+                <input
+                  type="number"
+                  placeholder="Year"
+                  value={newClass.year}
+                  onChange={(e) => setNewClass({...newClass, year: parseInt(e.target.value)})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <textarea
+                  placeholder="Description"
+                  value={newClass.description}
+                  onChange={(e) => setNewClass({...newClass, description: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 md:col-span-2 lg:col-span-3"
+                  rows="2"
+                />
+                <button
+                  type="submit"
+                  className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 md:col-span-2 lg:col-span-3"
+                >
+                  ➕ Create Class
+                </button>
+              </form>
+            </div>
+
+            {/* Add New Schedule */}
+            <div className="bg-white rounded-lg shadow-sm border p-6">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Add Class Schedule</h3>
+              <form onSubmit={handleCreateSchedule} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <select
+                  value={newSchedule.class_code}
+                  onChange={(e) => setNewSchedule({...newSchedule, class_code: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                >
+                  <option value="">Select Class</option>
+                  {classes.map((cls) => (
+                    <option key={cls.id} value={cls.class_code}>
+                      {cls.class_code} - {cls.class_name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={newSchedule.day_of_week}
+                  onChange={(e) => setNewSchedule({...newSchedule, day_of_week: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                >
+                  <option value="monday">Monday</option>
+                  <option value="tuesday">Tuesday</option>
+                  <option value="wednesday">Wednesday</option>
+                  <option value="thursday">Thursday</option>
+                  <option value="friday">Friday</option>
+                  <option value="saturday">Saturday</option>
+                  <option value="sunday">Sunday</option>
+                </select>
+                <input
+                  type="time"
+                  value={newSchedule.start_time}
+                  onChange={(e) => setNewSchedule({...newSchedule, start_time: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                />
+                <input
+                  type="time"
+                  value={newSchedule.end_time}
+                  onChange={(e) => setNewSchedule({...newSchedule, end_time: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                />
+                <input
+                  type="number"
+                  placeholder="Duration (minutes)"
+                  value={newSchedule.duration_minutes}
+                  onChange={(e) => setNewSchedule({...newSchedule, duration_minutes: parseInt(e.target.value)})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <input
+                  type="text"
+                  placeholder="Classroom ID"
+                  value={newSchedule.classroom_id}
+                  onChange={(e) => setNewSchedule({...newSchedule, classroom_id: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <select
+                  value={newSchedule.teacher_id}
+                  onChange={(e) => setNewSchedule({...newSchedule, teacher_id: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                >
+                  <option value="">Select Teacher (Optional)</option>
+                  {teachers.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>
+                      {teacher.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    id="is_active"
+                    checked={newSchedule.is_active}
+                    onChange={(e) => setNewSchedule({...newSchedule, is_active: e.target.checked})}
+                    className="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  />
+                  <label htmlFor="is_active" className="ml-2 block text-sm text-gray-700">
+                    Active
+                  </label>
+                </div>
+                <button
+                  type="submit"
+                  className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 md:col-span-2 lg:col-span-4"
+                >
+                  ➕ Create Schedule
+                </button>
+              </form>
+            </div>
+
+            {/* Classes Table */}
+            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
+              <div className="px-6 py-4 border-b">
+                <h3 className="text-lg font-semibold text-gray-800">🏫 All Classes ({classes.length})</h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Class</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Schedule</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Enrollment</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {classes.length === 0 ? (
+                      <tr>
+                        <td colSpan="4" className="px-6 py-8 text-center text-gray-500">
+                          <div className="text-4xl mb-2">🏫</div>
+                          <p>No classes created yet</p>
+                          <p className="text-sm">Create your first class to get started</p>
+                        </td>
+                      </tr>
+                    ) : (
+                      classes.map((classInfo) => (
+                        <tr key={classInfo.id} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div>
+                              <div className="text-sm font-medium text-gray-900">{classInfo.class_name}</div>
+                              <div className="text-sm text-gray-500">{classInfo.class_code} • {classInfo.department}</div>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="text-sm text-gray-900">{classInfo.schedule || 'No schedule'}</div>
+                            <div className="text-sm text-gray-500">Room: {classInfo.room_number || 'N/A'}</div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="text-sm text-gray-900">
+                              {classInfo.student_count} students / {classInfo.capacity || '∞'} capacity
+                            </div>
+                            <div className="text-sm text-gray-500">
+                              {classInfo.teacher_count} teachers
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button className="text-blue-600 hover:text-blue-900 hover:bg-blue-50 px-2 py-1 rounded mr-3 transition-colors">
+                              ✏️ Edit
+                            </button>
+                            <button className="text-red-600 hover:text-red-900 hover:bg-red-50 px-2 py-1 rounded transition-colors">
+                              🗑️ Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'ai_analytics' && (
+          <AIAnalyticsDashboard students={students} dashboardStats={dashboardStats} />
+        )}
+
+        {activeTab === 'devices' && (
+          <div className="space-y-8">
+            {/* Device Management Overview */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <StatCard 
+                title="Total Devices" 
+                value={devices.length}
+                icon="🍓" 
+                color="blue"
+                subtitle="Registered devices"
+              />
+              <StatCard 
+                title="Active Devices" 
+                value={devices.filter(d => d.status === 'active').length}
+                icon="📡" 
+                color="green"
+                subtitle="Currently connected"
+              />
+              <StatCard 
+                title="Offline Devices" 
+                value={devices.filter(d => d.status !== 'active').length}
+                icon="🔴" 
+                color="red"
+                subtitle="Need attention"
+              />
+            </div>
+
+            {/* Quick Actions */}
+            <div className="bg-white rounded-lg shadow-sm border p-6">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">⚡ Quick Device Actions</h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <button 
+                  onClick={() => document.getElementById('create-device-modal').classList.remove('hidden')}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                >
+                  ➕ Register Device
+                </button>
+                <button className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
+                  🔄 Refresh Status
+                </button>
+                <button className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700">
+                  📊 View Metrics
+                </button>
+                <button className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
+                  📄 Export Devices
+                </button>
+              </div>
+            </div>
+
+            {/* Add New Device */}
+            <div className="bg-white rounded-lg shadow-sm border p-6">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Register New IoT Device</h3>
+              <form onSubmit={handleCreateDevice} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <input
+                  type="text"
+                  placeholder="Device Name *"
+                  value={newDevice.device_name}
+                  onChange={(e) => setNewDevice({...newDevice, device_name: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="Classroom ID *"
+                  value={newDevice.classroom_id}
+                  onChange={(e) => setNewDevice({...newDevice, classroom_id: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="Classroom Name"
+                  value={newDevice.classroom_name}
+                  onChange={(e) => setNewDevice({...newDevice, classroom_name: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <input
+                  type="text"
+                  placeholder="Location"
+                  value={newDevice.location}
+                  onChange={(e) => setNewDevice({...newDevice, location: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <input
+                  type="text"
+                  placeholder="Floor"
+                  value={newDevice.floor}
+                  onChange={(e) => setNewDevice({...newDevice, floor: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <input
+                  type="text"
+                  placeholder="Building"
+                  value={newDevice.building}
+                  onChange={(e) => setNewDevice({...newDevice, building: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <input
+                  type="number"
+                  placeholder="Capacity"
+                  value={newDevice.capacity}
+                  onChange={(e) => setNewDevice({...newDevice, capacity: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                />
+                <textarea
+                  placeholder="Description"
+                  value={newDevice.description}
+                  onChange={(e) => setNewDevice({...newDevice, description: e.target.value})}
+                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 md:col-span-2 lg:col-span-3"
+                  rows="2"
+                />
+                <button
+                  type="submit"
+                  className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 md:col-span-2 lg:col-span-3"
+                >
+                  ➕ Register Device
+                </button>
+              </form>
+            </div>
+
+            {/* Devices Table */}
+            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
+              <div className="px-6 py-4 border-b">
+                <h3 className="text-lg font-semibold text-gray-800">🍓 All IoT Devices ({devices.length})</h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Device</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Location</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {devices.length === 0 ? (
+                      <tr>
+                        <td colSpan="4" className="px-6 py-8 text-center text-gray-500">
+                          <div className="text-4xl mb-2">🍓</div>
+                          <p>No devices registered yet</p>
+                          <p className="text-sm">Register your first IoT device to get started</p>
+                        </td>
+                      </tr>
+                    ) : (
+                      devices.map((device) => (
+                        <tr key={device.device_id} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div>
+                              <div className="text-sm font-medium text-gray-900">{device.device_name}</div>
+                              <div className="text-sm text-gray-500">ID: {device.device_id}</div>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="text-sm text-gray-900">{device.classroom_name || device.classroom_id}</div>
+                            <div className="text-sm text-gray-500">{device.location || 'Unknown location'}</div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                              device.status === 'active' ? 'bg-green-100 text-green-800' :
+                              device.status === 'inactive' ? 'bg-yellow-100 text-yellow-800' :
+                              'bg-red-100 text-red-800'
+                            }`}>
+                              {device.status === 'active' ? '✅ Active' :
+                               device.status === 'inactive' ? '⚠️ Inactive' : '❌ Offline'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button 
+                              onClick={() => handleRotateApiKey(device.device_id)}
+                              className="text-blue-600 hover:text-blue-900 hover:bg-blue-50 px-2 py-1 rounded mr-3 transition-colors"
+                            >
+                              🔑 Rotate Key
+                            </button>
+                            <button 
+                              onClick={() => handleDeleteDevice(device)}
+                              className="text-red-600 hover:text-red-900 hover:bg-red-50 px-2 py-1 rounded transition-colors"
+                            >
+                              🗑️ Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'schedules' && (
           <div className="space-y-8">
             {/* Schedule Management Header */}
@@ -1305,1179 +1870,48 @@ This will allow live attendance detection immediately!`)) {
           </div>
         )}
 
-        {activeTab === 'classes' && (
-          <div className="space-y-8">
-            {/* Class Management Overview */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <StatCard 
-                title="Total Classes" 
-                value={classes.length}
-                icon="🏫" 
-                color="blue"
-                subtitle="Active classes this semester"
-              />
-              <StatCard 
-                title="Avg. Attendance" 
-                value={`${Math.round(classes.reduce((acc, cls) => acc + (cls.student_count > 0 ? (cls.student_count / (cls.student_count + 1)) * 100 : 0), 0) / (classes.length || 1)) || 0}%`}
-                icon="📈" 
-                color="green"
-                subtitle="Across all classes"
-              />
-              <StatCard 
-                title="Total Enrollments" 
-                value={classes.reduce((acc, cls) => acc + cls.student_count, 0)}
-                icon="👥" 
-                color="purple"
-                subtitle="Students enrolled"
-              />
-            </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">⚡ Quick Class Actions</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <button 
-                  onClick={() => document.getElementById('create-class-form').scrollIntoView()}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  ➕ Create Class
-                </button>
-                <button 
-                  onClick={() => document.getElementById('create-schedule-form').scrollIntoView()}
-                  className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
-                >
-                  🗓️ Add Schedule
-                </button>
-                <button className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700">
-                  📊 View Reports
-                </button>
-                <button className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
-                  📄 Export Data
-                </button>
-              </div>
-            </div>
-
-            {/* Create New Class */}
-            <div id="create-class-form" className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Create New Class</h3>
-              <form onSubmit={handleCreateClass} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <input
-                  type="text"
-                  placeholder="Class Code (e.g., CS-101) *"
-                  value={newClass.class_code}
-                  onChange={(e) => setNewClass({...newClass, class_code: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Class Name *"
-                  value={newClass.class_name}
-                  onChange={(e) => setNewClass({...newClass, class_name: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <select
-                  value={newClass.department}
-                  onChange={(e) => setNewClass({...newClass, department: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                >
-                  <option value="">Select Department</option>
-                  <option value="Computer Science">Computer Science</option>
-                  <option value="Information Technology">Information Technology</option>
-                  <option value="Electronics">Electronics</option>
-                  <option value="Mechanical">Mechanical</option>
-                </select>
-                <select
-                  value={newClass.semester}
-                  onChange={(e) => setNewClass({...newClass, semester: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                >
-                  <option value="Fall">Fall</option>
-                  <option value="Spring">Spring</option>
-                  <option value="Summer">Summer</option>
-                </select>
-                <input
-                  type="number"
-                  placeholder="Year (e.g., 2025)"
-                  value={newClass.year}
-                  onChange={(e) => setNewClass({...newClass, year: parseInt(e.target.value) || new Date().getFullYear()})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Room Number"
-                  value={newClass.room_number}
-                  onChange={(e) => setNewClass({...newClass, room_number: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="number"
-                  placeholder="Capacity"
-                  value={newClass.capacity}
-                  onChange={(e) => setNewClass({...newClass, capacity: parseInt(e.target.value) || ''})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Schedule (e.g., Mon,Wed,Fri 10:00-11:00)"
-                  value={newClass.schedule}
-                  onChange={(e) => setNewClass({...newClass, schedule: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <textarea
-                  placeholder="Description"
-                  value={newClass.description}
-                  onChange={(e) => setNewClass({...newClass, description: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 col-span-full"
-                  rows="2"
-                />
-                <button
-                  type="submit"
-                  className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 col-span-full"
-                >
-                  ➕ Create Class
-                </button>
-              </form>
-            </div>
-
-            {/* All Classes Table */}
-            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-              <div className="px-6 py-4 border-b">
-                <h3 className="text-lg font-semibold text-gray-800">🏫 All Classes ({classes.length})</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Class</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Schedule</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Enrollment</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {classes.map((classInfo) => (
-                      <tr key={classInfo.id} className="hover:bg-gray-50">
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div>
-                            <div className="text-sm font-medium text-gray-900">{classInfo.class_name}</div>
-                            <div className="text-sm text-gray-500">{classInfo.class_code} • {classInfo.department}</div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{classInfo.schedule || 'No schedule'}</div>
-                          <div className="text-sm text-gray-500">Room: {classInfo.room_number || 'N/A'}</div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">
-                            {classInfo.student_count} students / {classInfo.capacity || '∞'} capacity
-                          </div>
-                          <div className="text-sm text-gray-500">
-                            {classInfo.teacher_count} teachers
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button className="text-blue-600 hover:text-blue-900 hover:bg-blue-50 px-2 py-1 rounded mr-3 transition-colors">
-                            ✏️ Edit
-                          </button>
-                          <button className="text-red-600 hover:text-red-900 hover:bg-red-50 px-2 py-1 rounded transition-colors">
-                            🗑️ Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'ai_analytics' && (
-          <div className="space-y-8">
-            {/* AI Analytics Header */}
-            <div className="bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg p-6">
-              <h2 className="text-2xl font-bold mb-2">🤖 AI-Powered Student Analytics</h2>
-              <p className="text-purple-100">
-                Advanced student insights with persistent database storage and intelligent recommendations
-              </p>
-            </div>
-
-            {/* Database Migration */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">💾 Database Migration & Setup</h3>
-              <p className="text-gray-600 mb-4">
-                Migrate your existing data to a persistent SQLite database to enable AI analytics and prevent data loss.
-              </p>
-              <div className="flex space-x-4">
-                <button
-                  onClick={async () => {
-                    if (window.confirm('Migrate existing data to database? This will enable persistent storage and AI analytics.')) {
-                      try {
-                        setLoading(true)
-                        const response = await api.post('/api/enhanced/migrate-data')
-                        alert(`Data migration successful! Migrated: ${JSON.stringify(response.data.migrated_data, null, 2)}`)
-                        loadAllData()
-                      } catch (error) {
-                        console.error('Error migrating data:', error)
-                        alert('Error migrating data. Check console for details.')
-                      } finally {
-                        setLoading(false)
-                      }
-                    }
-                  }}
-                  className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  💾 Migrate to Database
-                </button>
-                <button
-                  onClick={async () => {
-                    try {
-                      const response = await api.get('/api/enhanced/database/status')
-                      const status = response.data
-                      alert(`Database Status:
-
-Path: ${status.database_path}
-Size: ${status.database_size_mb} MB
-Tables: ${JSON.stringify(status.table_counts, null, 2)}`)
-                    } catch (error) {
-                      alert('Error checking database status')
-                    }
-                  }}
-                  className="bg-gray-600 text-white px-6 py-2 rounded-lg hover:bg-gray-700"
-                >
-                  🔍 Check Database Status
-                </button>
-                <button
-                  onClick={async () => {
-                    try {
-                      setLoading(true)
-                      await api.post('/api/enhanced/analytics/refresh')
-                      alert('AI analytics refreshed for all students!')
-                      loadAllData()
-                    } catch (error) {
-                      alert('Error refreshing analytics')
-                    } finally {
-                      setLoading(false)
-                    }
-                  }}
-                  className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700"
-                >
-                  🔄 Refresh AI Analytics
-                </button>
-              </div>
-            </div>
-
-            {/* AI Analytics Preview */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white rounded-lg shadow-sm border p-6">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">🎨 AI Features Overview</h3>
-                <div className="space-y-3">
-                  <div className="flex items-start space-x-3">
-                    <span className="text-blue-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Intelligent Student Summaries</p>
-                      <p className="text-sm text-gray-600">AI-generated insights about each student's attendance patterns</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start space-x-3">
-                    <span className="text-green-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Risk Assessment</p>
-                      <p className="text-sm text-gray-600">Automated identification of students needing attention</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start space-x-3">
-                    <span className="text-purple-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Behavioral Analysis</p>
-                      <p className="text-sm text-gray-600">Pattern recognition for attendance trends and habits</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start space-x-3">
-                    <span className="text-orange-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Actionable Recommendations</p>
-                      <p className="text-sm text-gray-600">AI-suggested interventions and support strategies</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-lg shadow-sm border p-6">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">🔍 Advanced Search Capabilities</h3>
-                <div className="space-y-3">
-                  <div className="flex items-start space-x-3">
-                    <span className="text-blue-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Multi-field Search</p>
-                      <p className="text-sm text-gray-600">Search by name, email, roll number, or department</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start space-x-3">
-                    <span className="text-red-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Risk-based Filtering</p>
-                      <p className="text-sm text-gray-600">Filter students by risk level (Low, Medium, High, Critical)</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start space-x-3">
-                    <span className="text-yellow-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Attendance Thresholds</p>
-                      <p className="text-sm text-gray-600">Find students below specific attendance percentages</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start space-x-3">
-                    <span className="text-green-600">•</span>
-                    <div>
-                      <p className="font-medium text-gray-800">Department Filtering</p>
-                      <p className="text-sm text-gray-600">Focus on specific departments or classes</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Quick Demo */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-blue-800 mb-4">🚀 Get Started with AI Analytics</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="text-center">
-                  <div className="text-3xl mb-2">💾</div>
-                  <h4 className="font-medium text-blue-700 mb-1">Step 1: Migrate Data</h4>
-                  <p className="text-sm text-blue-600">Move your current data to persistent database storage</p>
-                </div>
-                <div className="text-center">
-                  <div className="text-3xl mb-2">🤖</div>
-                  <h4 className="font-medium text-blue-700 mb-1">Step 2: Generate Analytics</h4>
-                  <p className="text-sm text-blue-600">AI will analyze patterns and generate insights</p>
-                </div>
-                <div className="text-center">
-                  <div className="text-3xl mb-2">🔍</div>
-                  <h4 className="font-medium text-blue-700 mb-1">Step 3: Search & Analyze</h4>
-                  <p className="text-sm text-blue-600">Use advanced search to find students needing attention</p>
-                </div>
-              </div>
-              <div className="mt-6 text-center">
-                <button
-                  onClick={() => window.open('/ai-analytics', '_blank')}
-                  className="bg-blue-600 text-white px-8 py-3 rounded-lg hover:bg-blue-700 font-medium"
-                >
-                  🚀 Open AI Analytics Dashboard
-                </button>
-              </div>
-            </div>
-
-            {/* Sample Analytics Display */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">📊 Sample AI-Generated Student Analysis</h3>
-              <div className="bg-gray-50 rounded-lg p-4">
-                <div className="flex items-start space-x-4">
-                  <div className="flex-shrink-0">
-                    <div className="w-12 h-12 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold">
-                      HD
-                    </div>
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h4 className="font-medium text-gray-900">Himanshu Dandekar</h4>
-                        <p className="text-sm text-gray-600">dandekarhimanshu2006@gmail.com</p>
-                        <p className="text-sm text-gray-500">CS2025-001 • Computer Science</p>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-lg font-bold text-green-600">92.5%</span>
-                        <span className="ml-2 px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
-                          Low Risk
-                        </span>
-                      </div>
-                    </div>
-                    <div className="mt-3 p-3 bg-blue-50 rounded-lg">
-                      <p className="text-sm text-blue-800">
-                        🤖 <strong>AI Insight:</strong> Himanshu demonstrates excellent attendance with 92.5% rate over the analyzed period. 
-                        Shows exceptional commitment to academics with consistent class participation and minimal late arrivals.
-                      </p>
-                    </div>
-                    <div className="mt-2 flex space-x-4 text-xs text-gray-600">
-                      <span>• 15-day attendance streak</span>
-                      <span>• Only 2 late arrivals</span>
-                      <span>• Strong Monday-Friday pattern</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'devices' && (
-          <div className="space-y-8">
-            {/* Device Management Header */}
-            <div className="bg-gradient-to-r from-green-600 to-blue-600 text-white rounded-lg p-6">
-              <h2 className="text-2xl font-bold mb-2">🍓 IoT Device Registry & Management</h2>
-              <p className="text-green-100">
-                Register and manage all IoT devices connected to the attendance system
-              </p>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">⚡ Quick Device Actions</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <button
-                  onClick={() => setActiveTab('devices')}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  ➕ Add New Device
-                </button>
-                <button
-                  onClick={handleRotateApiKey}
-                  className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
-                >
-                  🔑 Rotate API Key
-                </button>
-                <button
-                  onClick={loadAllData}
-                  className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700"
-                >
-                  🔄 Refresh Devices
-                </button>
-                <button className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700">
-                  🗑️ Delete Device
-                </button>
-              </div>
-            </div>
-
-            {/* Add New Device */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Add New IoT Device</h3>
-              <form onSubmit={handleCreateDevice} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <input
-                  type="text"
-                  placeholder="Device Name *"
-                  value={newDevice.device_name}
-                  onChange={(e) => setNewDevice({...newDevice, device_name: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Classroom ID (e.g., ROOM_A_101) *"
-                  value={newDevice.classroom_id}
-                  onChange={(e) => setNewDevice({...newDevice, classroom_id: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Location (e.g., Room A101)"
-                  value={newDevice.location}
-                  onChange={(e) => setNewDevice({...newDevice, location: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Description (Optional)"
-                  value={newDevice.description}
-                  onChange={(e) => setNewDevice({...newDevice, description: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Floor (e.g., 1st)"
-                  value={newDevice.floor}
-                  onChange={(e) => setNewDevice({...newDevice, floor: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Building (e.g., Main Building)"
-                  value={newDevice.building}
-                  onChange={(e) => setNewDevice({...newDevice, building: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="number"
-                  placeholder="Capacity (e.g., 30)"
-                  value={newDevice.capacity}
-                  onChange={(e) => setNewDevice({...newDevice, capacity: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <button
-                  type="submit"
-                  className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 col-span-full"
-                >
-                  ➕ Register New Device
-                </button>
-              </form>
-            </div>
-
-            {/* All Devices Table */}
-            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-              <div className="px-6 py-4 border-b">
-                <h3 className="text-lg font-semibold text-gray-800">📋 All Registered Devices ({devices.length})</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Device Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Classroom</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Location</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {devices.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
-                          <div className="text-4xl mb-2">🔌</div>
-                          <p>No devices registered yet</p>
-                          <p className="text-sm">Add your first device to start receiving attendance data</p>
-                        </td>
-                      </tr>
-                    ) : (
-                      devices.map((device) => (
-                        <tr key={device.device_id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900">{device.device_name}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.classroom_id}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.location}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                              device.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                            }`}>
-                              {device.status === 'active' ? '✅ Online' : '🔴 Offline'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button 
-                              onClick={() => handleRotateApiKey(device.device_id)}
-                              className="text-purple-600 hover:text-purple-900 hover:bg-purple-50 px-2 py-1 rounded mr-3 transition-colors"
-                            >
-                              🔑 Rotate API Key
-                            </button>
-                            <button 
-                              onClick={() => handleDeleteDevice(device)}
-                              className="text-red-600 hover:text-red-900 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-                            >
-                              🗑️ Delete Device
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* How to Use Guide */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-blue-800 mb-4">📚 How to Use Device Registry</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">✅ What This Enables:</h4>
-                  <ul className="text-sm text-blue-600 space-y-1">
-                    <li>• Centralized management of all IoT devices</li>
-                    <li>• Easy API key rotation for security</li>
-                    <li>• Real-time device status monitoring</li>
-                    <li>• Quick device addition and deletion</li>
-                  </ul>
-                </div>
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">🚀 Quick Steps:</h4>
-                  <ol className="text-sm text-blue-600 space-y-1">
-                    <li>1. Add new devices using the form above</li>
-                    <li>2. Assign devices to specific classrooms</li>
-                    <li>3. Rotate API keys for security</li>
-                    <li>4. Monitor device status in the table</li>
-                  </ol>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {activeTab === 'pi-connection' && (
           <PiConnectionManager devices={devices} />
         )}
 
-        {activeTab === 'rules' && (
-          <div className="space-y-8">
-            {/* Attendance Rules Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg p-6">
-              <h2 className="text-2xl font-bold mb-2">⚙️ Attendance Rules & Configuration</h2>
-              <p className="text-blue-100">
-                Configure attendance rules and system settings to customize behavior
-              </p>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">⚡ Quick Rule Actions</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <button
-                  onClick={() => setActiveTab('rules')}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  ➕ Add New Rule
-                </button>
-                <button
-                  onClick={loadAllData}
-                  className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700"
-                >
-                  🔄 Refresh Rules
-                </button>
-                <button className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700">
-                  🗑️ Delete Rule
-                </button>
+        {/* Add modals for forms */}
+        <div id="create-class-modal" className="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3 text-center">
+              <h3 className="text-lg leading-6 font-medium text-gray-900">Create New Class</h3>
+              <div className="mt-2 px-7 py-3">
+                <p className="text-sm text-gray-500">Modal content would go here</p>
               </div>
-            </div>
-
-            {/* Add New Rule */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Add New Attendance Rule</h3>
-              <form onSubmit={handleCreateDevice} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <input
-                  type="text"
-                  placeholder="Rule Name *"
-                  value={newDevice.device_name}
-                  onChange={(e) => setNewDevice({...newDevice, device_name: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Classroom ID (e.g., ROOM_A_101) *"
-                  value={newDevice.classroom_id}
-                  onChange={(e) => setNewDevice({...newDevice, classroom_id: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Location (e.g., Room A101)"
-                  value={newDevice.location}
-                  onChange={(e) => setNewDevice({...newDevice, location: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Description (Optional)"
-                  value={newDevice.description}
-                  onChange={(e) => setNewDevice({...newDevice, description: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Floor (e.g., 1st)"
-                  value={newDevice.floor}
-                  onChange={(e) => setNewDevice({...newDevice, floor: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Building (e.g., Main Building)"
-                  value={newDevice.building}
-                  onChange={(e) => setNewDevice({...newDevice, building: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="number"
-                  placeholder="Capacity (e.g., 30)"
-                  value={newDevice.capacity}
-                  onChange={(e) => setNewDevice({...newDevice, capacity: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
+              <div className="items-center px-4 py-3">
                 <button
-                  type="submit"
-                  className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 col-span-full"
+                  onClick={() => document.getElementById('create-class-modal').classList.add('hidden')}
+                  className="px-4 py-2 bg-blue-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
                 >
-                  ➕ Register New Device
+                  Close
                 </button>
-              </form>
-            </div>
-
-            {/* All Rules Table */}
-            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-              <div className="px-6 py-4 border-b">
-                <h3 className="text-lg font-semibold text-gray-800">📋 All Attendance Rules ({devices.length})</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Rule Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Classroom</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Location</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {devices.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
-                          <div className="text-4xl mb-2">⚙️</div>
-                          <p>No rules configured yet</p>
-                          <p className="text-sm">Add your first rule to customize attendance behavior</p>
-                        </td>
-                      </tr>
-                    ) : (
-                      devices.map((device) => (
-                        <tr key={device.device_id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900">{device.device_name}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.classroom_id}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.location}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                              device.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                            }`}>
-                              {device.status === 'active' ? '✅ Online' : '🔴 Offline'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button 
-                              onClick={() => handleRotateApiKey(device.device_id)}
-                              className="text-purple-600 hover:text-purple-900 hover:bg-purple-50 px-2 py-1 rounded mr-3 transition-colors"
-                            >
-                              🔑 Rotate API Key
-                            </button>
-                            <button 
-                              onClick={() => handleDeleteDevice(device)}
-                              className="text-red-600 hover:text-red-900 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-                            >
-                              🗑️ Delete Device
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* How to Use Guide */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-blue-800 mb-4">📚 How to Use Attendance Rules</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">✅ What This Enables:</h4>
-                  <ul className="text-sm text-blue-600 space-y-1">
-                    <li>• Customizable attendance rules</li>
-                    <li>• System-wide configuration</li>
-                    <li>• Real-time rule updates</li>
-                    <li>• Quick rule addition and deletion</li>
-                  </ul>
-                </div>
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">🚀 Quick Steps:</h4>
-                  <ol className="text-sm text-blue-600 space-y-1">
-                    <li>1. Add new rules using the form above</li>
-                    <li>2. Configure rules for specific classrooms</li>
-                    <li>3. Monitor rule status in the table</li>
-                    <li>4. Update rules as needed</li>
-                  </ol>
-                </div>
               </div>
             </div>
           </div>
-        )}
+        </div>
 
-        {activeTab === 'reports' && (
-          <div className="space-y-8">
-            {/* Reports Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-green-600 text-white rounded-lg p-6">
-              <h2 className="text-2xl font-bold mb-2">📈 Reports & Analytics</h2>
-              <p className="text-blue-100">
-                Generate detailed reports and analyze attendance data
-              </p>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">⚡ Quick Report Actions</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <button
-                  onClick={() => setActiveTab('reports')}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  ➕ Generate New Report
-                </button>
-                <button
-                  onClick={loadAllData}
-                  className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700"
-                >
-                  🔄 Refresh Reports
-                </button>
-                <button className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700">
-                  🗑️ Delete Report
-                </button>
+        <div id="create-device-modal" className="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3 text-center">
+              <h3 className="text-lg leading-6 font-medium text-gray-900">Register New Device</h3>
+              <div className="mt-2 px-7 py-3">
+                <p className="text-sm text-gray-500">Modal content would go here</p>
               </div>
-            </div>
-
-            {/* Add New Report */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Generate New Report</h3>
-              <form onSubmit={handleCreateDevice} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <input
-                  type="text"
-                  placeholder="Report Name *"
-                  value={newDevice.device_name}
-                  onChange={(e) => setNewDevice({...newDevice, device_name: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Classroom ID (e.g., ROOM_A_101) *"
-                  value={newDevice.classroom_id}
-                  onChange={(e) => setNewDevice({...newDevice, classroom_id: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Location (e.g., Room A101)"
-                  value={newDevice.location}
-                  onChange={(e) => setNewDevice({...newDevice, location: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Description (Optional)"
-                  value={newDevice.description}
-                  onChange={(e) => setNewDevice({...newDevice, description: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Floor (e.g., 1st)"
-                  value={newDevice.floor}
-                  onChange={(e) => setNewDevice({...newDevice, floor: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Building (e.g., Main Building)"
-                  value={newDevice.building}
-                  onChange={(e) => setNewDevice({...newDevice, building: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="number"
-                  placeholder="Capacity (e.g., 30)"
-                  value={newDevice.capacity}
-                  onChange={(e) => setNewDevice({...newDevice, capacity: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
+              <div className="items-center px-4 py-3">
                 <button
-                  type="submit"
-                  className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 col-span-full"
+                  onClick={() => document.getElementById('create-device-modal').classList.add('hidden')}
+                  className="px-4 py-2 bg-blue-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
                 >
-                  ➕ Register New Device
+                  Close
                 </button>
-              </form>
-            </div>
-
-            {/* All Reports Table */}
-            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-              <div className="px-6 py-4 border-b">
-                <h3 className="text-lg font-semibold text-gray-800">📋 All Generated Reports ({devices.length})</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Report Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Classroom</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Location</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {devices.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
-                          <div className="text-4xl mb-2">📊</div>
-                          <p>No reports generated yet</p>
-                          <p className="text-sm">Generate your first report to analyze attendance data</p>
-                        </td>
-                      </tr>
-                    ) : (
-                      devices.map((device) => (
-                        <tr key={device.device_id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900">{device.device_name}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.classroom_id}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.location}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                              device.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                            }`}>
-                              {device.status === 'active' ? '✅ Online' : '🔴 Offline'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button 
-                              onClick={() => handleRotateApiKey(device.device_id)}
-                              className="text-purple-600 hover:text-purple-900 hover:bg-purple-50 px-2 py-1 rounded mr-3 transition-colors"
-                            >
-                              🔑 Rotate API Key
-                            </button>
-                            <button 
-                              onClick={() => handleDeleteDevice(device)}
-                              className="text-red-600 hover:text-red-900 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-                            >
-                              🗑️ Delete Device
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* How to Use Guide */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-blue-800 mb-4">📚 How to Use Reports</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">✅ What This Enables:</h4>
-                  <ul className="text-sm text-blue-600 space-y-1">
-                    <li>• Detailed attendance reports</li>
-                    <li>• Customizable report generation</li>
-                    <li>• Real-time report updates</li>
-                    <li>• Quick report addition and deletion</li>
-                  </ul>
-                </div>
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">🚀 Quick Steps:</h4>
-                  <ol className="text-sm text-blue-600 space-y-1">
-                    <li>1. Generate new reports using the form above</li>
-                    <li>2. Configure reports for specific classrooms</li>
-                    <li>3. Monitor report status in the table</li>
-                    <li>4. Update reports as needed</li>
-                  </ol>
-                </div>
               </div>
             </div>
           </div>
-        )}
-
-        {activeTab === 'security' && (
-          <div className="space-y-8">
-            {/* Security Header */}
-            <div className="bg-gradient-to-r from-red-600 to-blue-600 text-white rounded-lg p-6">
-              <h2 className="text-2xl font-bold mb-2">🔐 Security & Audit</h2>
-              <p className="text-red-100">
-                Manage security settings and audit system activity
-              </p>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">⚡ Quick Security Actions</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <button
-                  onClick={() => setActiveTab('security')}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  ➕ Add New Security Rule
-                </button>
-                <button
-                  onClick={loadAllData}
-                  className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700"
-                >
-                  🔄 Refresh Security Rules
-                </button>
-                <button className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700">
-                  🗑️ Delete Security Rule
-                </button>
-              </div>
-            </div>
-
-            {/* Add New Security Rule */}
-            <div className="bg-white rounded-lg shadow-sm border p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">➕ Add New Security Rule</h3>
-              <form onSubmit={handleCreateDevice} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <input
-                  type="text"
-                  placeholder="Rule Name *"
-                  value={newDevice.device_name}
-                  onChange={(e) => setNewDevice({...newDevice, device_name: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Classroom ID (e.g., ROOM_A_101) *"
-                  value={newDevice.classroom_id}
-                  onChange={(e) => setNewDevice({...newDevice, classroom_id: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Location (e.g., Room A101)"
-                  value={newDevice.location}
-                  onChange={(e) => setNewDevice({...newDevice, location: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Description (Optional)"
-                  value={newDevice.description}
-                  onChange={(e) => setNewDevice({...newDevice, description: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Floor (e.g., 1st)"
-                  value={newDevice.floor}
-                  onChange={(e) => setNewDevice({...newDevice, floor: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Building (e.g., Main Building)"
-                  value={newDevice.building}
-                  onChange={(e) => setNewDevice({...newDevice, building: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <input
-                  type="number"
-                  placeholder="Capacity (e.g., 30)"
-                  value={newDevice.capacity}
-                  onChange={(e) => setNewDevice({...newDevice, capacity: e.target.value})}
-                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-                <button
-                  type="submit"
-                  className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 col-span-full"
-                >
-                  ➕ Register New Device
-                </button>
-              </form>
-            </div>
-
-            {/* All Security Rules Table */}
-            <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-              <div className="px-6 py-4 border-b">
-                <h3 className="text-lg font-semibold text-gray-800">📋 All Security Rules ({devices.length})</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Rule Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Classroom</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Location</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {devices.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
-                          <div className="text-4xl mb-2">🔒</div>
-                          <p>No security rules configured yet</p>
-                          <p className="text-sm">Add your first security rule to enhance system security</p>
-                        </td>
-                      </tr>
-                    ) : (
-                      devices.map((device) => (
-                        <tr key={device.device_id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900">{device.device_name}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.classroom_id}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{device.location}</div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                              device.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                            }`}>
-                              {device.status === 'active' ? '✅ Online' : '🔴 Offline'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button 
-                              onClick={() => handleRotateApiKey(device.device_id)}
-                              className="text-purple-600 hover:text-purple-900 hover:bg-purple-50 px-2 py-1 rounded mr-3 transition-colors"
-                            >
-                              🔑 Rotate API Key
-                            </button>
-                            <button 
-                              onClick={() => handleDeleteDevice(device)}
-                              className="text-red-600 hover:text-red-900 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-                            >
-                              🗑️ Delete Device
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* How to Use Guide */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-blue-800 mb-4">📚 How to Use Security Rules</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">✅ What This Enables:</h4>
-                  <ul className="text-sm text-blue-600 space-y-1">
-                    <li>• Enhanced system security</li>
-                    <li>• Customizable security rules</li>
-                    <li>• Real-time rule updates</li>
-                    <li>• Quick rule addition and deletion</li>
-                  </ul>
-                </div>
-                <div>
-                  <h4 className="font-medium text-blue-700 mb-2">🚀 Quick Steps:</h4>
-                  <ol className="text-sm text-blue-600 space-y-1">
-                    <li>1. Add new security rules using the form above</li>
-                    <li>2. Configure rules for specific classrooms</li>
-                    <li>3. Monitor rule status in the table</li>
-                    <li>4. Update rules as needed</li>
-                  </ol>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     </div>
   )
