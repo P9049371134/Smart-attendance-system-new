@@ -25,6 +25,13 @@ const PiConnectionManager = ({ devices }) => {
     setAuthToken();
   }, []);
 
+  // Load connection status when component mounts or selected device changes
+  useEffect(() => {
+    if (selectedDevice) {
+      checkStatus();
+    }
+  }, [selectedDevice]);
+
   const connectPi = async () => {
     if (!selectedDevice) {
       alert('Please select a device');

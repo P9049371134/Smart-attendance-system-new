@@ -48,17 +48,27 @@ def get_dashboard_stats():
         students = [u for u in users_store if u["role"] == "student"]
         total_students = len(students)
         
-        # Get today's attendance
+        # Get today's attendance - count unique students present today
         today = datetime.utcnow().date()
+        students_present_today = set()
+        
+        # Get all attendance records for today
         today_attendance = [
             r for r in attendance_store 
             if datetime.fromisoformat(r["timestamp"]).date() == today
         ]
         
-        present_today = len([r for r in today_attendance if r["status"] == "present"])
+        # Count unique students who were present today
+        for record in today_attendance:
+            if record["status"] in ["present", "on_time", "late"]:
+                students_present_today.add(record["user_id"])
+        
+        present_today = len(students_present_today)
         absent_today = total_students - present_today
         
-        attendance_rate = (present_today / total_students * 100) if total_students > 0 else 0
+        # Attendance rate should not exceed 100%
+        # Count unique students to prevent overcounting
+        attendance_rate = min((present_today / total_students * 100) if total_students > 0 else 0, 100.0)
         
         # Device statistics
         total_devices = len(student_devices_store)
@@ -94,10 +104,11 @@ def get_students_overview():
             # Get student's attendance records
             student_records = [r for r in attendance_store if r["user_id"] == student["id"]]
             
-            # Calculate attendance stats
+            # Calculate attendance stats - prevent over 100% rates
             total_classes = len(student_records)
-            attended_classes = len([r for r in student_records if r["status"] == "present"])
-            attendance_rate = (attended_classes / total_classes * 100) if total_classes > 0 else 0
+            attended_classes = len([r for r in student_records if r["status"] in ["present", "on_time", "late"]])
+            # Ensure attendance rate doesn't exceed 100%
+            attendance_rate = min((attended_classes / total_classes * 100) if total_classes > 0 else 0, 100.0)
             
             # Get last seen
             last_seen = None
@@ -208,9 +219,17 @@ def get_attendance_trends(days: int = 7):
                 if datetime.fromisoformat(r["timestamp"]).date() == current_date
             ]
             
-            present_count = len([r for r in date_records if r["status"] == "present"])
-            total_count = len(date_records)
-            attendance_rate = (present_count / total_count * 100) if total_count > 0 else 0
+            # Count unique students present on this date
+            students_present = set()
+            for record in date_records:
+                if record["status"] in ["present", "on_time", "late"]:
+                    students_present.add(record["user_id"])
+            
+            present_count = len(students_present)
+            # For trend analysis, we use the total number of students
+            total_count = len([u for u in users_store if u["role"] == "student"])
+            # Ensure attendance rate doesn't exceed 100%
+            attendance_rate = min((present_count / total_count * 100) if total_count > 0 else 0, 100.0)
             
             trends.append(AttendanceTrend(
                 date=current_date.isoformat(),
@@ -238,8 +257,10 @@ def get_attendance_alerts():
             student_records = [r for r in attendance_store if r["user_id"] == student["id"]]
             
             if len(student_records) > 0:
-                attended = len([r for r in student_records if r["status"] == "present"])
-                attendance_rate = (attended / len(student_records)) * 100
+                # Count unique attended classes (on_time, late, present)
+                attended = len([r for r in student_records if r["status"] in ["present", "on_time", "late"]])
+                # Ensure attendance rate doesn't exceed 100%
+                attendance_rate = min((attended / len(student_records)) * 100, 100.0)
                 
                 if attendance_rate < 75:
                     alerts.append({
@@ -406,6 +427,87 @@ def get_device_status():
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error getting device status: {str(e)}")
+
+class TimeBasedAttendance(BaseModel):
+    student_id: int
+    student_name: str
+    connected_duration_minutes: int
+    first_seen: str
+    last_seen: str
+    classroom_id: str
+
+@router.get("/dashboard/time-based-attendance")
+def get_time_based_attendance():
+    """Get time-based attendance showing how long students were connected"""
+    try:
+        # Get detections from the last hour
+        one_hour_ago = datetime.utcnow() - timedelta(hours=1)
+        recent_detections = []
+        
+        for d in device_detections_store:
+            try:
+                timestamp_str = d["timestamp"].replace('Z', '') if 'Z' in d["timestamp"] else d["timestamp"]
+                detection_time = datetime.fromisoformat(timestamp_str)
+                if detection_time.tzinfo is not None:
+                    detection_time = detection_time.replace(tzinfo=None)
+                if one_hour_ago.tzinfo is not None:
+                    one_hour_ago = one_hour_ago.replace(tzinfo=None)
+                    
+                if detection_time > one_hour_ago:
+                    recent_detections.append(d)
+            except Exception:
+                continue
+        
+        # Group by student and calculate connection duration
+        student_connections = {}
+        
+        for detection in recent_detections:
+            # Find students in this detection
+            for mac in detection.get("mac_addresses", []):
+                device = next((d for d in student_devices_store if d.get("mac_address") == mac), None)
+                if device:
+                    student = next((u for u in users_store if u["email"] == device["student_email"]), None)
+                    if student:
+                        student_key = student["id"]
+                        if student_key not in student_connections:
+                            student_connections[student_key] = {
+                                "student_id": student["id"],
+                                "student_name": student["name"],
+                                "timestamps": [],
+                                "classroom_id": detection.get("classroom_id", "Unknown"),
+                                "first_seen": detection["timestamp"],
+                                "last_seen": detection["timestamp"]
+                            }
+                        student_connections[student_key]["timestamps"].append(detection["timestamp"])
+                        if detection["timestamp"] < student_connections[student_key]["first_seen"]:
+                            student_connections[student_key]["first_seen"] = detection["timestamp"]
+                        if detection["timestamp"] > student_connections[student_key]["last_seen"]:
+                            student_connections[student_key]["last_seen"] = detection["timestamp"]
+        
+        # Calculate duration for each student
+        time_based_attendance = []
+        for student_data in student_connections.values():
+            # Calculate duration in minutes
+            first_time = datetime.fromisoformat(student_data["first_seen"].replace('Z', ''))
+            last_time = datetime.fromisoformat(student_data["last_seen"].replace('Z', ''))
+            duration_minutes = int((last_time - first_time).total_seconds() / 60)
+            
+            time_based_attendance.append(TimeBasedAttendance(
+                student_id=student_data["student_id"],
+                student_name=student_data["student_name"],
+                connected_duration_minutes=duration_minutes,
+                first_seen=student_data["first_seen"],
+                last_seen=student_data["last_seen"],
+                classroom_id=student_data["classroom_id"]
+            ))
+        
+        # Sort by duration (longest first)
+        time_based_attendance.sort(key=lambda x: x.connected_duration_minutes, reverse=True)
+        
+        return {"time_based_attendance": time_based_attendance}
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error getting time-based attendance: {str(e)}")
 
 # Add some demo data for testing
 def add_demo_attendance_data():

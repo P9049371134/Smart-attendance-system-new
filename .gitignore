@@ -55,3 +55,4 @@ yarn-error.log*
 # Build
 dist/
 build/
+backend/firebase-service-account.json

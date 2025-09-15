@@ -1,0 +1,16 @@
+[Unit]
+Description=Smart Attendance Pi Scanner
+After=network.target
+
+[Service]
+Type=simple
+User=pruthviraj
+WorkingDirectory=/home/pruthviraj
+ExecStart=/usr/bin/python3 /home/pruthviraj/pi_scanner_for_himanshu.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

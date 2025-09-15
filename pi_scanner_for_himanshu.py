@@ -12,6 +12,7 @@ import json
 import os
 from datetime import datetime
 import logging
+import sys
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -29,6 +30,8 @@ class RaspberryPiScanner:
     def __init__(self):
         self.device_names = {}  # Cache for device names
         self.check_requirements()
+        self.session = requests.Session()  # Reuse HTTP connection for better performance
+        self.session.timeout = 15
         
     def check_requirements(self):
         """Check if required tools are available on Pi"""
@@ -129,7 +132,7 @@ class RaspberryPiScanner:
         }
         
         try:
-            response = requests.post(
+            response = self.session.post(
                 f"{BACKEND_URL}/api/attendance",
                 json=payload,
                 timeout=15
@@ -143,7 +146,7 @@ class RaspberryPiScanner:
                     logger.info(f"   Student IDs: {data['students_detected']}")
                     # Check if Himanshu was detected
                     for student_id in data['students_detected']:
-                        if student_id == 7:  # Himanshu's ID based on your email
+                        if student_id == 2:  # Himanshu's ID based on your email
                             logger.info(f"   🎯 🎉 HIMANSHU DETECTED! Student ID: {student_id}")
                 return True
             else:
@@ -215,6 +218,44 @@ class RaspberryPiScanner:
             logger.error(f"❌ Fatal error: {e}")
         finally:
             logger.info("👋 Pi scanner stopped!")
+    
+    def start_pi_scanning_test(self):
+        """Start a single scan cycle for testing"""
+        logger.info("📡 Pi Test Scan - %s", datetime.now().strftime('%H:%M:%S'))
+        
+        # Perform network scan (most reliable for Himanshu's device)
+        network_macs, network_info = self.scan_network_devices_pi()
+        
+        # Create device details mapping
+        device_details = {}
+        for info in network_info:
+            if 'mac' in info:
+                device_details[info['mac']] = {
+                    'name': info['name'],
+                    'type': info['type'],
+                    'manufacturer': info.get('manufacturer', self.get_device_manufacturer(info['mac']))
+                }
+        
+        # Log results with device names
+        logger.info(f"   🌐 Network Devices: {len(network_macs)}")
+        for i, mac in enumerate(network_macs):
+            name = self.device_names.get(mac, "Unknown")
+            manufacturer = self.get_device_manufacturer(mac)
+            logger.info(f"     {i+1}. {name} ({manufacturer}) - {mac}")
+            
+            # Highlight if Himanshu's device is detected
+            if mac.startswith("60:ff:9e"):
+                logger.info(f"     🎯 🎉 HIMANSHU'S DEVICE DETECTED: {mac}")
+        
+        logger.info(f"   📊 Total MACs: {len(network_macs)}")
+        
+        # Send to backend
+        success = self.send_attendance_data(network_macs, [], device_details)
+        
+        if not success:
+            logger.warning("⚠️  Failed to send data")
+        else:
+            logger.info("✅ Test scan completed successfully")
 
 def main():
     """Main function"""    
@@ -224,8 +265,25 @@ def main():
     print("   Backend: http://100.104.166.12:8000")
     print("")
     
+    # Check if we should run for a limited time (for testing)
+    max_scans = 3
+    if len(sys.argv) > 1 and sys.argv[1] == "--test":
+        max_scans = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+    
     scanner = RaspberryPiScanner()
-    scanner.start_pi_scanning()
+    
+    # Run for a limited number of scans if in test mode
+    if len(sys.argv) > 1 and sys.argv[1] == "--test":
+        for i in range(max_scans):
+            try:
+                scanner.start_pi_scanning_test()
+                if i < max_scans - 1:  # Don't sleep after the last scan
+                    time.sleep(15)  # Wait between scans
+            except KeyboardInterrupt:
+                print("\n🛑 Pi scanning stopped by user")
+                break
+    else:
+        scanner.start_pi_scanning()
 
 if __name__ == "__main__":
     main()

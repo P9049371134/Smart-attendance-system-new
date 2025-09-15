@@ -11,7 +11,29 @@ import socket
 router = APIRouter()
 
 # Pi connection store (in production, use proper database)
-pi_connections_store: Dict[str, Dict] = {}
+# Changed to use a file-based store for persistence across restarts
+PI_CONNECTIONS_FILE = "pi_connections.json"
+
+def load_pi_connections():
+    """Load Pi connections from file"""
+    try:
+        if os.path.exists(PI_CONNECTIONS_FILE):
+            with open(PI_CONNECTIONS_FILE, 'r') as f:
+                return json.load(f)
+    except Exception as e:
+        print(f"Error loading Pi connections: {e}")
+    return {}
+
+def save_pi_connections(connections):
+    """Save Pi connections to file"""
+    try:
+        with open(PI_CONNECTIONS_FILE, 'w') as f:
+            json.dump(connections, f, indent=2)
+    except Exception as e:
+        print(f"Error saving Pi connections: {e}")
+
+# Load existing connections
+pi_connections_store = load_pi_connections()
 
 class PiConnectionRequest(BaseModel):
     device_id: str
@@ -124,6 +146,7 @@ def connect_pi_to_device(request: PiConnectionRequest, admin_user = Depends(veri
         }
         
         pi_connections_store[request.device_id] = connection_info
+        save_pi_connections(pi_connections_store)  # Save to file for persistence
         
         return PiConnectionResponse(
             device_id=request.device_id,
@@ -171,6 +194,7 @@ def disconnect_pi(device_id: str, admin_user = Depends(verify_admin_role)):
     """Disconnect Pi from a device (Admin only)"""
     if device_id in pi_connections_store:
         del pi_connections_store[device_id]
+        save_pi_connections(pi_connections_store)  # Save to file for persistence
         return {"message": f"Pi disconnected from device {device_id}", "device_id": device_id}
     else:
         raise HTTPException(status_code=404, detail="No Pi connection found for this device")
@@ -194,6 +218,7 @@ def verify_pi_connection_endpoint(device_id: str, admin_user = Depends(verify_ad
         connection["status"] = "connected"
     
     pi_connections_store[device_id] = connection
+    save_pi_connections(pi_connections_store)  # Save to file for persistence
     
     return PiVerificationResponse(
         device_id=connection["device_id"],

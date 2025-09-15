@@ -2,6 +2,15 @@
 
 An IoT-based hybrid attendance system with AI analytics, real-time device detection, and comprehensive admin management.
 
+## 🏷️ New: RFID Backup Attendance System
+
+**Enhanced attendance with RFID backup method for reliable student tracking!**
+- RFID card scanning as backup when WiFi/Bluetooth detection fails
+- Teacher approval workflow for secure attendance verification
+- Complete hardware and software integration guide
+- Real-time RFID scanning with the MFRC522 reader module
+- Automated deployment and management scripts
+
 ## 🚀 Quick Deployment
 
 To deploy your website for FREE 24/7 access:
@@ -50,6 +59,9 @@ See [PI_CONNECTION_VERIFICATION_GUIDE.md](file:///Users/pruthviraj/smart-attenda
 - **AUTOMATION_GUIDE.md** - Raspberry Pi automation
 - **PI_CONNECTION_FEATURE.md** - Pi connection feature guide
 - **PI_CONNECTION_VERIFICATION_GUIDE.md** - Verified connection guide
+- **RFID_IMPLEMENTATION.md** - Complete RFID implementation guide
+- **RFID_QUICK_START.md** - Quick start guide for RFID setup
+- **RFID_USER_GUIDE.md** - User guide for RFID functionality
 
 ## 🎯 Features
 
@@ -59,6 +71,7 @@ See [PI_CONNECTION_VERIFICATION_GUIDE.md](file:///Users/pruthviraj/smart-attenda
 - 🤖 AI-powered analytics
 - 📊 Advanced dashboards
 - 🔐 Hybrid attendance verification
+- 🏷️ RFID backup attendance system
 - 🔑 Security & audit features
 - 📈 Export & reporting tools
 
@@ -88,6 +101,8 @@ npm run dev
 - `./deploy_to_render.sh` - Quick deployment to Render.com
 - `./transfer_to_pi.sh` - Transfer files to Raspberry Pi
 - `./pi_setup_automation.sh` - Setup Pi automation system
+- `./deploy_pi_rfid_scanner.sh` - Deploy RFID scanner to Raspberry Pi
+- `./manage_pi_rfid_scanner.sh` - Manage RFID scanner service
 
 ## 📋 Verification Scripts
 
